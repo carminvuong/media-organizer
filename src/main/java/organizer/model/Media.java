@@ -58,6 +58,26 @@ public abstract class Media {
         this.lastStartedAt = epochSeconds;
     }
 
+    // ---- search ----
+
+    /** Case-insensitive substring match on "title" or "creator". */
+    public boolean matches(String field, String query) {
+        String text = checkSearchField(field).equals("title") ? title : creator;
+        return text.toLowerCase().contains(query.toLowerCase());
+    }
+
+    /**
+     * Returns the field in lower case, or throws if it isn't "title" or "creator".
+     * Searches call this first so a bad field is reported even when there is nothing to search.
+     */
+    public static String checkSearchField(String field) {
+        String f = field.toLowerCase();
+        if (!f.equals("title") && !f.equals("creator")) {
+            throw new OrganizerException("Unknown search field '" + field + "' (use title or creator)");
+        }
+        return f;
+    }
+
     // ---- display ----
 
     /** e.g. {@code #3 [Podcast] Hello World — Some Host (52:00) | episode 12, at 14:03 | last played: never} */
@@ -75,6 +95,34 @@ public abstract class Media {
     protected abstract String details();
 
     // ---- helpers ----
+
+    /** Parses "h:mm:ss", "mm:ss" or plain seconds into seconds. */
+    public static int parseTime(String text) {
+        String[] parts = text.trim().split(":", -1);
+        if (parts.length > 3) {
+            throw invalidTime(text);
+        }
+        int total = 0;
+        for (int i = 0; i < parts.length; i++) {
+            int value;
+            try {
+                value = Integer.parseInt(parts[i]);
+            } catch (NumberFormatException e) {
+                throw invalidTime(text);
+            }
+            // every part after the first (minutes/seconds) must be 0-59
+            if (value < 0 || (i > 0 && value > 59)) {
+                throw invalidTime(text);
+            }
+            total = total * 60 + value;
+        }
+        return total;
+    }
+
+    private static OrganizerException invalidTime(String text) {
+        return new OrganizerException(
+                "Invalid time '" + text + "' (use h:mm:ss, mm:ss or seconds)");
+    }
 
     /** Formats seconds as "m:ss", or "h:mm:ss" when an hour or longer. */
     public static String formatTime(int seconds) {
