@@ -1,0 +1,95 @@
+package organizer.model;
+
+import organizer.OrganizerException;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+
+/**
+ * Something in the library that can be played: a song, podcast or audiobook.
+ * All times are whole seconds.
+ */
+public abstract class Media {
+    private static final DateTimeFormatter DATE_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
+
+    private int id;              // 0 until the organizer assigns one
+    private String title;
+    private String creator;
+    private int duration;
+    private long lastStartedAt;  // epoch seconds, 0 = never played
+
+    protected Media(String title, String creator, int duration) {
+        this.title = requireText(title, "Title");
+        this.creator = requireText(creator, "Creator");
+        if (duration <= 0) {
+            throw new OrganizerException("Duration must be greater than 0");
+        }
+        this.duration = duration;
+    }
+
+    // ---- playback behaviour (polymorphic) ----
+
+    /** Where playback begins, in seconds from the start of the item. */
+    public abstract int getStartPosition();
+
+    /** Called when playback of this item stops after {@code elapsedSec} seconds. */
+    public abstract void recordListening(int elapsedSec);
+
+    // ---- getters / setters ----
+
+    public int getId() { return id; }
+    public String getTitle() { return title; }
+    public String getCreator() { return creator; }
+    public int getDuration() { return duration; }
+    public long getLastStartedAt() { return lastStartedAt; }
+
+    /** Called once by the organizer when the item is added to the library. */
+    public void assignId(int id) {
+        if (this.id != 0) {
+            throw new IllegalStateException("Media already has id " + this.id);
+        }
+        this.id = id;
+    }
+
+    /** Records the moment this item started playing (epoch seconds). */
+    public void markStarted(long epochSeconds) {
+        this.lastStartedAt = epochSeconds;
+    }
+
+    // ---- display ----
+
+    /** e.g. {@code #3 [Podcast] Hello World — Some Host (52:00) | episode 12, at 14:03 | last played: never} */
+    @Override
+    public String toString() {
+        String lastPlayed = lastStartedAt == 0
+                ? "never"
+                : DATE_FORMAT.format(Instant.ofEpochSecond(lastStartedAt));
+        return String.format("#%d [%s] %s — %s (%s) | %s | last played: %s",
+                id, getClass().getSimpleName(), title, creator,
+                formatTime(duration), details(), lastPlayed);
+    }
+
+    /** Type-specific part of {@link #toString()}, e.g. album and genre for a song. */
+    protected abstract String details();
+
+    // ---- helpers ----
+
+    /** Formats seconds as "m:ss", or "h:mm:ss" when an hour or longer. */
+    public static String formatTime(int seconds) {
+        int h = seconds / 3600;
+        int m = (seconds % 3600) / 60;
+        int s = seconds % 60;
+        return h > 0 ? String.format("%d:%02d:%02d", h, m, s)
+                     : String.format("%d:%02d", m, s);
+    }
+
+    /** Trims {@code value} and rejects null/blank, naming the field in the error. */
+    static String requireText(String value, String what) {
+        if (value == null || value.isBlank()) {
+            throw new OrganizerException(what + " cannot be empty");
+        }
+        return value.trim();
+    }
+}
