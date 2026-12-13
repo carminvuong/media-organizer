@@ -68,10 +68,23 @@ public class Player {
         queue = null;
     }
 
+    /** On library deletion, stop the current item or remove all queued copies. */
     public void stopIfPlaying(Media media) {
-        if (isPlaying() && queue.get(index) == media) {
-            stop();
+        if (!isPlaying()) {
+            return;
         }
+        if (queue.get(index) == media) {
+            stop();
+            return;
+        }
+
+        // Each removal before the current item shifts its position one slot left.
+        for (int i = index - 1; i >= 0; i--) {
+            if (queue.get(i) == media) {
+                index--;
+            }
+        }
+        queue.removeIf(item -> item == media);
     }
 
     private Media startCurrent() {
