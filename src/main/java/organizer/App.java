@@ -1,5 +1,11 @@
 package organizer;
 
+import organizer.model.Audiobook;
+import organizer.model.Media;
+import organizer.model.Playlist;
+import organizer.model.Podcast;
+import organizer.model.Song;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +17,7 @@ import java.util.regex.Pattern;
 
 public class App {
     private static final Pattern TOKEN = Pattern.compile("\"([^\"]*)\"|[^\\s\"]+|\"");
+    private final MediaOrganizer organizer = new MediaOrganizer(1);
     private final Map<String, Command> commands = new LinkedHashMap<>();
     private boolean running = true;
 
@@ -32,6 +39,93 @@ public class App {
             }
         });
         register("exit", 0, 0, args -> running = false);
+        registerLibraryCommands();
+        registerPlaylistCommands();
+    }
+
+    private void registerLibraryCommands() {
+        register("add-song <title> <artist> <duration> [album] [genre]", 3, 5, args -> {
+            String album = args.size() >= 4 ? args.get(3) : "";
+            String genre = args.size() == 5 ? args.get(4) : "";
+            addMedia(new Song(args.get(0), args.get(1), Media.parseTime(args.get(2)), album, genre));
+        });
+        register("add-podcast <title> <host> <duration> <episode>", 4, 4, args ->
+                addMedia(new Podcast(args.get(0), args.get(1), Media.parseTime(args.get(2)),
+                        parseNumber(args.get(3), "episode number"))));
+        register("add-audiobook <title> <author> <duration> <chapters>", 4, 4, args ->
+                addMedia(new Audiobook(args.get(0), args.get(1), Media.parseTime(args.get(2)),
+                        parseNumber(args.get(3), "chapter count"))));
+        register("remove <id>", 1, 1, args -> {
+            int id = parseNumber(args.get(0), "id");
+            System.out.println("Removed " + organizer.removeMedia(id));
+        });
+        register("list", 0, 0, args -> printMedia(organizer.listMedia()));
+        register("search title|creator <query>", 2, 2, args ->
+                printMedia(organizer.search(args.get(0), args.get(1))));
+    }
+
+    private void registerPlaylistCommands() {
+        register("create-playlist <name>", 1, 1, args ->
+                System.out.println("Created " + organizer.createPlaylist(args.get(0))));
+        register("rename-playlist <old> <new>", 2, 2, args -> {
+            organizer.renamePlaylist(args.get(0), args.get(1));
+            System.out.println("Renamed playlist to " + args.get(1));
+        });
+        register("delete-playlist <name>", 1, 1, args ->
+                System.out.println("Deleted " + organizer.deletePlaylist(args.get(0))));
+        register("playlists", 0, 0, args -> {
+            List<Playlist> playlists = organizer.listPlaylists();
+            if (playlists.isEmpty()) {
+                System.out.println("No playlists found.");
+            }
+            playlists.forEach(System.out::println);
+        });
+        register("view <name>", 1, 1, args -> {
+            Playlist playlist = organizer.getPlaylist(args.get(0));
+            System.out.println(playlist);
+            int position = 1;
+            for (Media item : playlist.getItems()) {
+                System.out.println(position++ + ". " + item);
+            }
+        });
+        register("add-to <playlist> <id>", 2, 2, args -> {
+            int id = parseNumber(args.get(1), "id");
+            Media item = organizer.addToPlaylist(args.get(0), id);
+            System.out.println("Added " + item.getTitle() + " to " + args.get(0));
+        });
+        register("remove-from <playlist> <position>", 2, 2, args -> {
+            int position = parseNumber(args.get(1), "position");
+            Media item = organizer.removeFromPlaylist(args.get(0), position);
+            System.out.println("Removed " + item.getTitle() + " from " + args.get(0));
+        });
+        register("sort <playlist> title|creator|duration", 2, 2, args -> {
+            Playlist playlist = organizer.getPlaylist(args.get(0));
+            playlist.sort(args.get(1));
+            System.out.println("Sorted " + playlist.getName() + " by " + args.get(1));
+        });
+        register("search-in <playlist> title|creator <query>", 3, 3, args -> {
+            Playlist playlist = organizer.getPlaylist(args.get(0));
+            printMedia(playlist.search(args.get(1), args.get(2)));
+        });
+    }
+
+    private void addMedia(Media item) {
+        System.out.println("Added " + organizer.addMedia(item));
+    }
+
+    private static void printMedia(List<Media> items) {
+        if (items.isEmpty()) {
+            System.out.println("No media found.");
+        }
+        items.forEach(System.out::println);
+    }
+
+    private static int parseNumber(String value, String field) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new OrganizerException("Invalid " + field + " '" + value + "'");
+        }
     }
 
     private void register(String usage, int minArgs, int maxArgs, Action action) {
