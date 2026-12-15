@@ -54,6 +54,7 @@ public class App {
         register("exit", 0, 0, args -> running = false);
         registerLibraryCommands();
         registerPlaylistCommands();
+        registerPlaybackCommands();
     }
 
     private void registerLibraryCommands() {
@@ -70,7 +71,11 @@ public class App {
                         parseNumber(args.get(3), "chapter count"))));
         register("remove <id>", 1, 1, args -> {
             int id = parseNumber(args.get(0), "id");
+            boolean wasPlaying = organizer.getPlayer().isPlaying();
             System.out.println("Removed " + organizer.removeMedia(id));
+            if (wasPlaying && !organizer.getPlayer().isPlaying()) {
+                System.out.println("Playback stopped (the removed item was playing).");
+            }
         });
         register("import <file.csv>", 1, 1, args -> {
             try {
@@ -129,6 +134,41 @@ public class App {
         });
     }
 
+    private void registerPlaybackCommands() {
+        Player player = organizer.getPlayer();
+        register("play <playlist> [sequential|shuffle|repeat-one]", 1, 2, args -> {
+            Player.Mode mode = args.size() == 2 ? parseMode(args.get(1)) : Player.Mode.SEQUENTIAL;
+            printNowPlaying(player.play(organizer.getPlaylist(args.get(0)), mode));
+        });
+        register("next", 0, 0, args -> printNowPlaying(player.next()));
+        register("prev", 0, 0, args -> printNowPlaying(player.previous()));
+        register("stop", 0, 0, args -> {
+            player.stop();
+            System.out.println("Stopped.");
+        });
+    }
+
+    /** Prints the item that just started, or "End of playlist" when there is none. */
+    private static void printNowPlaying(Media item) {
+        if (item == null) {
+            System.out.println("End of playlist.");
+            return;
+        }
+        System.out.println("Now playing: [" + item.getClass().getSimpleName() + "] " + item.getTitle()
+                + " — " + item.getCreator() + ", from " + Media.formatTime(item.getStartPosition())
+                + " / " + Media.formatTime(item.getDuration()));
+    }
+
+    private static Player.Mode parseMode(String value) {
+        return switch (value.toLowerCase(Locale.ROOT)) {
+            case "sequential" -> Player.Mode.SEQUENTIAL;
+            case "shuffle" -> Player.Mode.SHUFFLE;
+            case "repeat-one" -> Player.Mode.REPEAT_ONE;
+            default -> throw new OrganizerException(
+                    "Unknown mode '" + value + "' (use sequential, shuffle or repeat-one)");
+        };
+    }
+
     private void addMedia(Media item) {
         System.out.println("Added " + organizer.addMedia(item));
     }
@@ -171,6 +211,13 @@ public class App {
                 System.out.println("Unexpected error: " + e.getMessage());
             }
         }
+
+        // Reached on "exit" or end of input. Stop first so the last listening time is recorded.
+        if (organizer.getPlayer().isPlaying()) {
+            organizer.getPlayer().stop();
+            System.out.println("Stopped playback.");
+        }
+        System.out.println("Goodbye.");
     }
 
     private void execute(String line) {
