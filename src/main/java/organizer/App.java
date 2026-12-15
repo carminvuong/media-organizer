@@ -6,6 +6,8 @@ import organizer.model.Playlist;
 import organizer.model.Podcast;
 import organizer.model.Song;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,7 +19,7 @@ import java.util.regex.Pattern;
 
 public class App {
     private static final Pattern TOKEN = Pattern.compile("\"([^\"]*)\"|[^\\s\"]+|\"");
-    private final MediaOrganizer organizer = new MediaOrganizer(1);
+    private final MediaOrganizer organizer;
     private final Map<String, Command> commands = new LinkedHashMap<>();
     private boolean running = true;
 
@@ -28,10 +30,21 @@ public class App {
     private record Command(String usage, int minArgs, int maxArgs, Action action) {}
 
     public static void main(String[] args) {
-        new App().run();
+        Path file = Path.of("data", "data.json");
+        try {
+            MediaOrganizer organizer = Storage.load(file);
+            new App(organizer).run();
+            if (organizer.getPlayer().isPlaying()) {
+                organizer.getPlayer().stop();
+            }
+            Storage.save(organizer, file);
+        } catch (OrganizerException e) {
+            System.err.println("Error: " + e.getMessage());
+        }
     }
 
-    private App() {
+    private App(MediaOrganizer organizer) {
+        this.organizer = organizer;
         register("help", 0, 0, args -> {
             System.out.println("Available commands (use double quotes around names with spaces):");
             for (Command command : commands.values()) {
@@ -58,6 +71,13 @@ public class App {
         register("remove <id>", 1, 1, args -> {
             int id = parseNumber(args.get(0), "id");
             System.out.println("Removed " + organizer.removeMedia(id));
+        });
+        register("import <file.csv>", 1, 1, args -> {
+            try {
+                System.out.println(Storage.importCsv(Path.of(args.get(0)), organizer));
+            } catch (InvalidPathException e) {
+                throw new OrganizerException("Invalid file path: " + args.get(0));
+            }
         });
         register("list", 0, 0, args -> printMedia(organizer.listMedia()));
         register("search title|creator <query>", 2, 2, args ->
